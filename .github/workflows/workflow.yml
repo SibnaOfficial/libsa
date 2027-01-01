@@ -113,7 +113,9 @@ jobs:
           python -m pip install .
           python -m pip install pytest pytest-cov pytest-asyncio
       - name: Run Python SDK unit tests
-        run: python -m pytest sibna-protc/sdks/python/tests/ -v --tb=long -m "not interop" --ignore=sibna-protc/sdks/python/tests/test_pq_kem_interop.py --ignore=sibna-protc/sdks/python/tests/test_integration_full_flow.py
+        # test_storage_anchor_http needs a built Rust relay binary, which
+        # this job does not build (it is covered by sibna-protc CI).
+        run: python -m pytest sibna-protc/sdks/python/tests/ -v --tb=long -m "not interop" --ignore=sibna-protc/sdks/python/tests/test_pq_kem_interop.py --ignore=sibna-protc/sdks/python/tests/test_integration_full_flow.py --ignore=sibna-protc/sdks/python/tests/test_storage_anchor_http.py
       - name: Run public SDK unit tests
         run: python -m pytest tests/ -v --tb=long -m "not interop" --ignore=tests/test_pq_kem_interop.py --ignore=tests/test_ratchet_python_to_rust_interop.py --ignore=tests/test_integration_full_flow.py
 
