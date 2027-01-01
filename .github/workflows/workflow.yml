@@ -226,18 +226,27 @@ jobs:
           files: dist/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      # Extract version from the tag (refs/tags/vX.Y.Z -> X.Y.Z)
+      - name: Extract version from tag
+        id: extract_version
+        run: |
+          TAG="${GITHUB_REF##*/}"
+          VERSION="${TAG#v}"
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
       - name: Update GitHub Release notes
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.3
-          name: Sibna SDK v3.0.3 Beta
+          tag_name: ${{ steps.extract_version.outputs.tag }}
+          name: Sibna SDK ${{ steps.extract_version.outputs.version }} Beta
           body: |
-            # Sibna Python SDK v3.0.3 Beta Release
+            # Sibna Python SDK ${{ steps.extract_version.outputs.version }} Beta Release
 
-            This is a Beta release of the Sibna Python SDK v3.0.3.
+            This is a Beta release of the Sibna Python SDK ${{ steps.extract_version.outputs.version }}.
             The runtime code is byte-identical to the frozen audit candidate
-            sibna-protc commit 5d4a7350d1124dec6c7bb1b9874adb996d98745a
-            (tag audit-candidate-2027-01-01); 3.0.3 is a packaging release
+            sibna-protc commit ${{ needs.resolve-sha.outputs.sibna_protc_sha }}
+            (tag audit-candidate-2027-01-01); ${{ steps.extract_version.outputs.version }} is a packaging release
             (license text completed to match the Apache-2.0 OR MIT
             declaration, argon2-cffi dependency declared, CI parity pinned
             to the frozen SHA).
@@ -260,13 +269,13 @@ jobs:
             ## Installation
 
             ```bash
-            pip install sibna==3.0.3
+            pip install sibna==${{ steps.extract_version.outputs.version }}
             ```
 
             ## Artifacts
 
-            - `sibna-3.0.3-py3-none-any.whl` - Built wheel
-            - `sibna-3.0.3.tar.gz` - Source distribution
+            - `sibna-${{ steps.extract_version.outputs.version }}-py3-none-any.whl` - Built wheel
+            - `sibna-${{ steps.extract_version.outputs.version }}.tar.gz` - Source distribution
             - `SHA256SUMS.txt` - SHA-256 checksums for all artifacts
         env:
           GITHUB_TOKEN: ${{ github.token }}
