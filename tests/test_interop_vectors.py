@@ -31,6 +31,8 @@ from sibna import (
 
 import pathlib
 
+# libsa layout: fixtures live beside this test file (upstream protc uses
+# repo-root tests/cross_sdk two levels further up).
 FIXTURE_DIR = pathlib.Path(__file__).resolve().parent / "cross_sdk"
 
 
@@ -73,7 +75,9 @@ def test_interop_vectors_reproducible_deterministically():
         onetime_prekey=bob_opk.public_key,
         device_id=bytes(16),
     )
+    bundle.bundle_signature = bob_ed.sign(bundle.signing_bytes())
     assert bundle.verify_spk_signature()
+    assert bundle.verify_bundle_signature()
 
     result = x3dh_initiator(alice_x, alice_eph, bundle)
     assert result.shared_secret.hex() == vectors["x3dh_shared_secret"]

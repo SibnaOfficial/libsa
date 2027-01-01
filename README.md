@@ -4,6 +4,18 @@ Pure-Python implementation of the Sibna Protocol (X3DH handshake, Double
 Ratchet session encryption, sender-key group messaging, safety numbers,
 envelope signing, encrypted storage, and the relay HTTP/WebSocket client).
 
+> **Security status:** This SDK is a research prototype and has **not**
+> undergone an independent third-party cryptographic audit. Do not use it
+> in production environments requiring formal cryptographic verification
+> without appropriate security review.
+>
+> **Release provenance:** `sibna/` in this repository is kept byte-identical
+> to the upstream `sibna-protc` SDK at the pinned commit
+> `5d4a7350d1124dec6c7bb1b9874adb996d98745a` (tag `audit-candidate-2027-01-01`
+> in SibnaOfficial/sibna-protc), enforced by the Source-Parity CI check.
+> Package version 3.0.3 is a packaging release of that frozen protocol
+> code; it does not imply any change to the protocol itself.
+
 No Rust core, FFI, or native library is required. All cryptography is provided
 by maintained libraries (`cryptography`, `blake3`, `pqcrypto`).
 

@@ -17,7 +17,7 @@ Install:
 
 from __future__ import annotations
 
-__version__ = "3.0.2"
+__version__ = "3.0.3"
 __author__ = "Sibna Security Team"
 __license__ = "Apache-2.0 OR MIT"
 

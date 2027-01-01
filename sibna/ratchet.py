@@ -1,5 +1,5 @@
 """
-Sibna Protocol v3.0.1 — Double Ratchet.
+Sibna Protocol v3.0.2 — Double Ratchet.
 
 Wire-compatible with the Rust core (`core/src/ratchet/`).
 
@@ -191,8 +191,17 @@ class DoubleRatchet:
         if self.receiving_chain is not None:
             self.previous_counter = self.receiving_chain.index
 
-        assert self.dh_local_private is not None
-        assert self.dh_remote_public is not None
+        # Audit F-14: a session restored from exported state has no DH
+        # private scalar (by design — never exported). Fail with a typed,
+        # actionable error instead of a bare AssertionError.
+        if self.dh_local_private is None:
+            raise CryptoError(
+                "Session requires rekey: DH private key not available "
+                "(restored sessions must complete a fresh handshake "
+                "before the next DH ratchet step)"
+            )
+        if self.dh_remote_public is None:
+            raise CryptoError("No remote DH public key for ratchet step")
         existing_local = X25519KeyPair.from_private_bytes(self.dh_local_private)
         dh_out_recv = existing_local.dh(self.dh_remote_public)
         self.root_key, receiving_chain_key = self._kdf_rk(dh_out_recv)
@@ -201,35 +210,9 @@ class DoubleRatchet:
         new_local = X25519KeyPair.generate()
         self.dh_local_private = new_local.private_key_bytes
         self.dh_local_public = new_local.public_key
-        assert self.dh_remote_public is not None
         dh_out_send = new_local.dh(self.dh_remote_public)
         self.root_key, sending_chain_key = self._kdf_rk(dh_out_send)
         self.sending_chain = ChainKey(key=sending_chain_key)
-
-    def _fresh_dh_ratchet_step(self) -> None:
-        """Perform a fresh DH ratchet step after state restoration.
-
-        Generates a new ephemeral dh_local key pair, computes the shared
-        secret with ``dh_remote_public``, and re-derives ``root_key`` and
-        ``sending_chain``. The ``dh_local_private`` is NOT persisted in
-        ``export_state()``, so after ``import_state()`` we must generate
-        a fresh one here to match the Rust core's ``deserialize_state()``
-        behavior (SIBNA-2026-014 / PATCH 22).
-        """
-        if self.dh_remote_public is None:
-            raise CryptoError("Cannot perform fresh DH ratchet step without remote DH public key")
-
-        new_local = X25519KeyPair.generate()
-        dh_out_send = new_local.dh(self.dh_remote_public)
-        self.root_key, sending_chain_key = self._kdf_rk(dh_out_send)
-        self.dh_local_private = new_local.private_key_bytes
-        self.dh_local_public = new_local.public_key
-        self.sending_chain = ChainKey(
-            key=sending_chain_key,
-            max_messages=(
-                self.sending_chain.max_messages if self.sending_chain else C.MAX_CHAIN_MESSAGES
-            ),
-        )
 
     # ── Skipped keys ──────────────────────────────────────────────────
 
@@ -248,7 +231,8 @@ class DoubleRatchet:
             if result is None:
                 break
             mk, next_ck = result
-            assert self.dh_remote_public is not None
+            if self.dh_remote_public is None:
+                raise CryptoError("No remote DH public key while storing skipped keys")
             self.skipped_keys[(self.dh_remote_public, self.receiving_chain.index)] = mk
             if len(self.skipped_keys) > self.max_skip:
                 oldest_key = next(iter(self.skipped_keys))
@@ -321,7 +305,8 @@ class DoubleRatchet:
         self.sending_chain = next_ck
         self.messages_sent += 1
 
-        assert self.dh_local_public is not None
+        if self.dh_local_public is None:
+            raise CryptoError("No local DH public key — session not established")
         timestamp = int(time.time())
         header = (
             self.dh_local_public
@@ -355,6 +340,10 @@ class DoubleRatchet:
     def ratchet_decrypt(self, ciphertext: bytes, associated_data: bytes = b"") -> bytes:
         if len(associated_data) > C.MAX_AD_LEN:
             raise ValidationError("Associated data too long")
+        # Size cap BEFORE any parsing/DH work (audit F-08/F-13): header +
+        # frame header + nonce/tag + max plaintext.
+        if len(ciphertext) > C.MAX_MESSAGE_SIZE + HEADER_SIZE + 52:
+            raise CryptoError("Ciphertext too large")
         # header(56) + frame_min(8+8+8+12+16)
         if len(ciphertext) < HEADER_SIZE + 52:
             raise CryptoError("Ciphertext too short")
@@ -367,6 +356,11 @@ class DoubleRatchet:
         timestamp = struct.unpack("<Q", ciphertext[C.KEY_LENGTH + 16 : C.KEY_LENGTH + 24])[0]
         frame = ciphertext[HEADER_SIZE:]
 
+        # Bound attacker-controlled counters BEFORE any ratchet work
+        # (audit F-08): a forged header must not be able to force
+        # unbounded skipped-key derivation.
+        self.validate_message_number(msg_num)
+
         self._validate_timestamp(timestamp)
 
         # Transactional: perform all state mutations on an isolated clone.
@@ -378,8 +372,14 @@ class DoubleRatchet:
         mk = candidate._try_skipped_message_key(remote_dh_pub, msg_num)
         if mk is None:
             if remote_dh_pub != candidate.dh_remote_public:
-                candidate.receiving_chain = None
-                candidate.skipped_keys.clear()
+                # Audit F-09: do NOT discard the previous receiving chain.
+                # Skip-and-store its remaining keys up to the header's
+                # previous_chain_length (Pn) so out-of-order messages from
+                # the old chain stay decryptable, and never clear the
+                # skipped-key cache. _skip_message_keys is bounded by the
+                # chain's max_messages cap.
+                if candidate.dh_remote_public is not None and candidate.receiving_chain is not None:
+                    candidate._skip_message_keys(previous_chain_length)
                 candidate.dh_remote_public = remote_dh_pub
                 candidate._dh_ratchet_step()
 
@@ -457,7 +457,7 @@ class DoubleRatchet:
 
     def validate_message_number(self, n: int) -> None:
         if n > C.MAX_MESSAGE_NUMBER:
-            raise ProtocolError("Message number exceeds limit")
+            raise CryptoError("Message number exceeds limit")
 
     @property
     def current_message_number(self) -> int:

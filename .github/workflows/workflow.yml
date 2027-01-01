@@ -17,9 +17,12 @@ on:
 
 env:
   PYTHONUNBUFFERED: "1"
-  # SHA of sibna-protc main resolved at the start of the run; reused for every
-  # upstream checkout in this run so all checks test the exact same revision.
-  SIBNA_PROTC_SHA: ""
+  # PINNED upstream SHA: the frozen audit-candidate snapshot of sibna-protc
+  # (tag audit-candidate-2027-01-01). Deliberately NOT sibna-protc main, so
+  # parity/tests always run against the exact reviewed protocol code.
+  # Bump deliberately (with a parity re-sync commit) when adopting a new
+  # upstream snapshot.
+  SIBNA_PROTC_SHA: "5d4a7350d1124dec6c7bb1b9874adb996d98745a"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -33,11 +36,11 @@ jobs:
     outputs:
       sibna_protc_sha: ${{ steps.resolve.outputs.sibna_protc_sha }}
     steps:
-      - name: Resolve upstream main SHA
+      - name: Resolve pinned upstream SHA
         id: resolve
         run: |
-          SHA=$(git ls-remote https://github.com/SibnaOfficial/sibna-protc.git refs/heads/main | cut -f1)
-          echo "Resolved sibna-protc main SHA: $SHA"
+          SHA="${{ env.SIBNA_PROTC_SHA }}"
+          echo "Using pinned sibna-protc SHA: $SHA"
           echo "sibna_protc_sha=$SHA" >> "$GITHUB_OUTPUT"
 
   # ── Linting, formatting, type checking ──────────────────────────────────
@@ -104,7 +107,7 @@ jobs:
           python-version: "3.13"
       - name: Log resolved upstream SHA
         run: |
-          echo "Using sibna-protc main SHA: ${{ needs.resolve-sha.outputs.sibna_protc_sha }}"
+          echo "Using pinned sibna-protc SHA: ${{ needs.resolve-sha.outputs.sibna_protc_sha }}"
       - name: Install dependencies
         run: |
           python -m pip install .
@@ -131,7 +134,7 @@ jobs:
           python-version: "3.13"
       - name: Log resolved upstream SHA
         run: |
-          echo "Using sibna-protc main SHA: ${{ needs.resolve-sha.outputs.sibna_protc_sha }}"
+          echo "Using pinned sibna-protc SHA: ${{ needs.resolve-sha.outputs.sibna_protc_sha }}"
       - name: Run source-parity check
         run: python scripts/check_pq_sync.py sibna-protc/sdks/python
 
@@ -171,7 +174,7 @@ jobs:
           python-version: "3.13"
       - name: Log resolved upstream SHA
         run: |
-          echo "Using sibna-protc main SHA: ${{ needs.resolve-sha.outputs.sibna_protc_sha }}"
+          echo "Using pinned sibna-protc SHA: ${{ needs.resolve-sha.outputs.sibna_protc_sha }}"
       - name: Install build tools
         run: python -m pip install --upgrade build twine
       - name: Build package (same artifacts as package job)
@@ -182,7 +185,6 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           print-hash: true
-        continue-on-error: true
       - name: Upload wheel to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -210,12 +212,18 @@ jobs:
       - name: Update GitHub Release notes
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.2
-          name: Sibna SDK v3.0.2 Beta
+          tag_name: v3.0.3
+          name: Sibna SDK v3.0.3 Beta
           body: |
-            # Sibna Python SDK v3.0.2 Beta Release
+            # Sibna Python SDK v3.0.3 Beta Release
 
-            This is a Beta release of the Sibna Python SDK v3.0.2.
+            This is a Beta release of the Sibna Python SDK v3.0.3.
+            The runtime code is byte-identical to the frozen audit candidate
+            sibna-protc commit 5d4a7350d1124dec6c7bb1b9874adb996d98745a
+            (tag audit-candidate-2027-01-01); 3.0.3 is a packaging release
+            (license text completed to match the Apache-2.0 OR MIT
+            declaration, argon2-cffi dependency declared, CI parity pinned
+            to the frozen SHA).
 
             ## What's included
 
@@ -235,13 +243,13 @@ jobs:
             ## Installation
 
             ```bash
-            pip install sibna==3.0.2
+            pip install sibna==3.0.3
             ```
 
             ## Artifacts
 
-            - `sibna-3.0.2-py3-none-any.whl` - Built wheel
-            - `sibna-3.0.2.tar.gz` - Source distribution
+            - `sibna-3.0.3-py3-none-any.whl` - Built wheel
+            - `sibna-3.0.3.tar.gz` - Source distribution
             - `SHA256SUMS.txt` - SHA-256 checksums for all artifacts
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sibna"
-version = "3.0.2"
-description = "Sibna Protocol v3.0.2 — pure Python SDK (X3DH, Double Ratchet, sender-key groups, safety numbers, signed envelopes, encrypted storage, relay HTTP/WebSocket client)"
+version = "3.0.3"
+description = "Pure Python SDK for Sibna Protocol v3.0.2 (X3DH, Double Ratchet, sender-key groups, safety numbers, signed envelopes, encrypted storage, relay HTTP/WebSocket client)"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "Apache-2.0 OR MIT"
@@ -30,6 +30,7 @@ dependencies = [
     "pqcrypto>=0.3",
     "requests>=2.31",
     "aiohttp>=3.9",
+    "argon2-cffi>=23.1",
 ]
 
 [project.urls]
@@ -70,8 +71,11 @@ line-length = 100
 # error categories that catch genuine problems (pycodestyle E and pyflakes F),
 # excluding unused-import/unused-variable and line-length notices that
 # upstream itself has.
+# F811: upstream client.start_cover_traffic_loop re-imports `random` inside
+# its inner loop() despite the module-level import (harmless shadowing in
+# the frozen snapshot; byte-parity forbids "fixing" it in libsa).
 select = ["E", "F"]
-ignore = ["F401", "F841", "E501"]
+ignore = ["F401", "F811", "F841", "E501"]
 
 [tool.black]
 line-length = 100

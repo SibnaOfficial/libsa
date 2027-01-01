@@ -18,7 +18,8 @@ from sibna import constants as C
 
 
 def test_package_version():
-    assert __version__ == "3.0.2"
+    # Package (distribution) version 3.0.3 packages protocol v3.0.2 code.
+    assert __version__ == "3.0.3"
     assert PROTOCOL_VERSION_STRING == "3.0.2"
 
 
